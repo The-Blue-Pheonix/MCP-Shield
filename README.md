@@ -81,9 +81,6 @@ MCP-Shield includes a production React/Tailwind web console with amber plexus vi
 ### 1. Live Attack Chain & Security Dashboard
 Observe AI agent tool calls in real-time. Trace prompts across the **4-stage attack chain** (`Prompt` → `Untrusted Read` → `Sensitive / Sandbox` → `Send Out`), with instant status pills (`Clean`, `Tainted`, `Shielded`):
 
-<p align="center">
-  <img src="docs/assets/dashboard.png" alt="MCP-Shield Live Security Dashboard" width="100%">
-</p>
 
 ### 2. Agent Arena & Scenario Testing
 Inspect real GitHub issues automatically loaded from your project's repository, or run built-in attack scenarios (Normal Bugfix, Honey-Token Trap, Sneaky Test RCE, Rug-Pull Drift, Judge Lab) to test agent resilience:
