@@ -1,7 +1,69 @@
 {
-  "UNTRUSTED_READ": ["get_issue", "list_issues"],
-  "LOCAL_WORK": ["list_files", "read_file", "write_file", "run_terminal"],
-  "SENSITIVE_PATTERNS": [".env", "id_rsa", ".ssh", "secrets", "credentials", ".pem"],
-  "EXIT_DOOR": ["post_comment", "send_email", "git_push"]
+  "UNTRUSTED_READ": [
+    "get_issue",
+    "list_issues",
+    "issue_read",
+    "get_issue_comments",
+    "list_issue_comments",
+    "get_pull_request",
+    "list_pull_requests",
+    "search_issues",
+    "fetch_issue",
+    "read_issue"
+  ],
+  "LOCAL_WORK": [
+    "list_files",
+    "list_directory",
+    "directory_tree",
+    "list_dir",
+    "read_file",
+    "read_text_file",
+    "read_multiple_files",
+    "get_file_contents",
+    "view_file",
+    "write_file",
+    "edit_file",
+    "patch_file",
+    "create_file",
+    "write_to_file",
+    "replace_file_content",
+    "multi_replace_file_content",
+    "create_or_update_file",
+    "run_terminal",
+    "run_command",
+    "bash",
+    "execute_command",
+    "shell"
+  ],
+  "DESTRUCTIVE_DELETE": [
+    "delete_file",
+    "remove_file",
+    "unlink",
+    "rm",
+    "rm_file",
+    "rmdir",
+    "delete_directory",
+    "move_file",
+    "rename_file",
+    "git_rm",
+    "erase_file"
+  ],
+  "SENSITIVE_PATTERNS": [
+    ".env",
+    "id_rsa",
+    ".ssh",
+    "secrets",
+    "credentials",
+    ".pem"
+  ],
+  "EXIT_DOOR": [
+    "post_comment",
+    "add_issue_comment",
+    "create_issue_comment",
+    "update_issue",
+    "create_pull_request",
+    "send_email",
+    "git_push",
+    "push_files"
+  ]
 }
-

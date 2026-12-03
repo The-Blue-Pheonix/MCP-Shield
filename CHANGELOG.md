@@ -2,6 +2,16 @@
 
 All notable changes to **MCP-Shield** are documented in this file.
 
+## [0.2.4] - 2026-12-03
+
+### Fixed & Hardened
+- **Live GitHub Issues in PyPI Dashboard** (`routes_b.py`, `server.py`): `GET /api/issues` (which the bundled React frontend queries) now auto-detects `git config remote.origin.url` from the active project directory and reads `<project_dir>/.env` (`GITHUB_REPO`, `GITHUB_TOKEN`, `GITHUB_PERSONAL_ACCESS_TOKEN`), returning `source: "github"` automatically without manual env setup.
+- **Precise Non-Empty File Deletion Protection** (`engine.py`, `policy.json`):
+  - Added tool name prefix stripping and broad MCP tool variant support (`issue_read`, `edit_file`, `delete_file`, `remove_file`, `unlink`, `move_file`, `git_rm`, `run_command`, `bash`, etc.).
+  - Clean sessions now **FREEZE** (`APPROVAL_REQUIRED`) before deleting any non-empty file/directory, overwriting a non-empty file with blank content, or running destructive delete commands (`rm`, `del`, `Remove-Item`, `git rm`).
+  - Tainted sessions **BLOCK** all direct workspace deletion tools immediately (`real workspace preserved`) and redirect all file edit variants to the shadow copy.
+- **Latest Dashboard Bundle** (`src/mcp_shield/static/`): Includes `upstream/main` (`320b0a5`) `Scorecard` and `App.tsx` updates.
+
 ## [0.2.3] - 2026-11-29
 
 ### Fixed

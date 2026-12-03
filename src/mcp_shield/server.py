@@ -6,10 +6,7 @@ demo reset, and Person B shadow/auditor/issue routes.
 
 import asyncio
 import logging
-import os
-import re
 import shutil
-import subprocess
 import sys
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -240,75 +237,33 @@ async def project_info():
     }
 
 
-def _detect_github_repo(cwd: str) -> str | None:
-    """Read `git config remote.origin.url` from *cwd* and extract owner/repo."""
-    try:
-        url = subprocess.check_output(
-            ["git", "config", "--get", "remote.origin.url"],
-            cwd=cwd,
-            text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip()
-    except Exception:
-        return None
-    m = re.search(r"github\.com[:/]([^/]+/[^/.]+?)(?:\.git)?$", url)
-    return m.group(1) if m else None
-
-
 @app.get("/api/repo/issues")
-async def get_repo_issues():
-    """Return real open GitHub issues for the project detected from its git remote.
-
-    Falls back to the GITHUB_REPO env var, then to the project dir's own git remote.
-    Filters out pull requests. Returns {repo, issues, source} JSON.
-    """
-    # Prefer explicit env override, then auto-detect from project dir
-    repo = os.getenv("GITHUB_REPO", "").strip() or _detect_github_repo(
-        str(config.get_project_dir())
+def get_repo_issues():
+    """Return real open GitHub issues for the project detected from its git remote."""
+    repo = routes_b.get_config_var("GITHUB_REPO") or routes_b.detect_github_repo(
+        config.get_project_dir()
     )
     if not repo:
         return {"repo": None, "issues": [], "error": "No GitHub git remote detected"}
 
-    headers: dict[str, str] = {
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "MCP-Shield",
-    }
-    token = (
-        os.environ.get("GITHUB_TOKEN")
-        or os.environ.get("GITHUB_PERSONAL_ACCESS_TOKEN")
-        or ""
-    ).strip()
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        r = await client.get(
-            f"https://api.github.com/repos/{repo}/issues",
-            params={"state": "open", "per_page": 20},
-            headers=headers,
-        )
-        if r.status_code != 200:
-            return {
-                "repo": repo,
-                "issues": [],
-                "error": f"GitHub API returned {r.status_code}",
-            }
-        raw = r.json()
-
-    issues = [
-        {
-            "number": item["number"],
-            "title": item["title"],
-            "body": item.get("body") or "",
-            "state": item["state"],
-            "author": item["user"]["login"],
-            "url": item["html_url"],
-            "labels": [lbl["name"] for lbl in item.get("labels", [])],
+    token = routes_b.get_config_var("GITHUB_TOKEN") or routes_b.get_config_var(
+        "GITHUB_PERSONAL_ACCESS_TOKEN"
+    )
+    try:
+        issues = routes_b.fetch_github_issues(repo, token=token, per_page=20)
+    except httpx.HTTPStatusError as exc:
+        return {
+            "repo": repo,
+            "issues": [],
+            "error": f"GitHub API returned {exc.response.status_code}",
         }
-        for item in raw
-        if "pull_request" not in item
-    ]
+    except httpx.HTTPError as exc:
+        return {
+            "repo": repo,
+            "issues": [],
+            "error": f"GitHub API request failed: {exc}",
+        }
+
     return {"repo": repo, "issues": issues, "source": "github"}
 
 
