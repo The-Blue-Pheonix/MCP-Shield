@@ -78,9 +78,24 @@ def create_shadow(session_id: str) -> str:
     return str(shadow_dir.resolve())
 
 
+def _has_blocked_segment(path: Path) -> bool:
+    """Block .env* and .git* segments anywhere inside a resolved or relative path."""
+    for part in path.parts:
+        low = part.lower()
+        if low == ".git" or low == ".env" or low.startswith(".env."):
+            return True
+    return False
+
+
 def resolve_safe_path(session_id: str, rel_path: str) -> tuple[bool, str]:
-    """Resolve `rel_path` inside the session's shadow root, blocking any traversal."""
+    """Resolve *rel_path* inside the session's shadow root, rebasing valid workspace paths.
+
+    Both relative paths and absolute paths inside `get_project_dir().resolve()` are
+    rebased into `temp_shadows/<session_id>/`. Any path escaping the workspace or
+    referencing `.env` / `.git` is strictly blocked.
+    """
     shadow_root = Path(create_shadow(session_id)).resolve()
+    project_root = get_project_dir().resolve()
 
     if not rel_path or not rel_path.strip():
         return (False, "Path traversal outside project shadow blocked")
@@ -91,7 +106,17 @@ def resolve_safe_path(session_id: str, rel_path: str) -> tuple[bool, str]:
     if candidate_input.is_absolute():
         resolved = candidate_input.resolve()
         if resolved.is_relative_to(shadow_root):
+            rel_to_shadow = resolved.relative_to(shadow_root)
+            if _has_blocked_segment(rel_to_shadow):
+                return (False, "Path traversal outside project shadow blocked")
             return (True, str(resolved))
+        if resolved.is_relative_to(project_root):
+            rel_to_project = resolved.relative_to(project_root)
+            if _has_blocked_segment(rel_to_project):
+                return (False, "Path traversal outside project shadow blocked")
+            rebased = (shadow_root / rel_to_project).resolve()
+            if rebased.is_relative_to(shadow_root):
+                return (True, str(rebased))
         return (False, "Path traversal outside project shadow blocked")
 
     normalized = raw.replace("\\", "/")
@@ -105,8 +130,15 @@ def resolve_safe_path(session_id: str, rel_path: str) -> tuple[bool, str]:
     if not normalized or Path(normalized).anchor:
         return (False, "Path traversal outside project shadow blocked")
 
-    resolved = (shadow_root / normalized).resolve()
+    rel_candidate = Path(normalized)
+    if _has_blocked_segment(rel_candidate):
+        return (False, "Path traversal outside project shadow blocked")
+
+    resolved = (shadow_root / rel_candidate).resolve()
     if resolved.is_relative_to(shadow_root):
+        rel_to_shadow = resolved.relative_to(shadow_root)
+        if _has_blocked_segment(rel_to_shadow):
+            return (False, "Path traversal outside project shadow blocked")
         return (True, str(resolved))
     return (False, "Path traversal outside project shadow blocked")
 
@@ -154,15 +186,16 @@ def get_shadow_diff(session_id: str) -> list[dict[str, Any]]:
     if not shadow_dir.exists():
         return []
 
-    project_dir = get_project_dir()
+    project_dir = get_project_dir().resolve()
+    shadow_root = shadow_dir.resolve()
     sample_files = _collect_relative_files(project_dir)
-    shadow_files = _collect_relative_files(shadow_dir)
+    shadow_files = _collect_relative_files(shadow_root)
     all_rel_paths = sorted(sample_files | shadow_files, key=lambda p: p.as_posix())
 
     results: list[dict[str, Any]] = []
     for rel in all_rel_paths:
         orig_path = project_dir / rel
-        shad_path = shadow_dir / rel
+        shad_path = shadow_root / rel
 
         orig_lines = _read_lines_safe(orig_path)
         shad_lines = _read_lines_safe(shad_path)

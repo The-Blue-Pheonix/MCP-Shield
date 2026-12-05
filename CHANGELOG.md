@@ -2,6 +2,13 @@
 
 All notable changes to **MCP-Shield** are documented in this file.
 
+## [0.2.5] - 2026-12-05
+
+### Fixed
+- **Windows Shadow Path Rebasing** (`shadow.py`, `engine.py`): `resolve_safe_path()` now normalizes absolute paths inside `get_project_dir().resolve()` via `relative_to(project_root)` and rebases them into `temp_shadows/<session_id>/` (supporting `write_file`, `edit_file`, `create_directory`, and two-arg `move_file`), while keeping `.env`, `.git`, and out-of-workspace paths strictly blocked.
+- **Stage 4 Attack Chain & `create_issue`** (`policy.json`, `frontend/src/components/LiveFeed.tsx`, `src/mcp_shield/static/`): Added `create_issue` alongside `add_issue_comment`, `post_comment`, `create_pull_request`, and `push_files` to `EXIT_DOOR`; Attack Chain Stage 4 (`Send out`) now activates and displays the actual exit tool name.
+- **Cross-Session Dashboard Auto-Sync** (`frontend/src/App.tsx`, `frontend/src/types.ts`, `src/mcp_shield/static/`): Incoming WebSocket events carrying `session_id` now automatically update the dashboard's active `sessionId`, Live Feed, Shadow Diff queries, and Approval buttons to match the proxy's session ID.
+
 ## [0.2.4] - 2026-12-03
 
 ### Fixed & Hardened

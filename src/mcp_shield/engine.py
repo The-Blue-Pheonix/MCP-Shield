@@ -55,6 +55,9 @@ _DEFAULT_POLICY: dict[str, list[str]] = {
         "replace_file_content",
         "multi_replace_file_content",
         "create_or_update_file",
+        "create_directory",
+        "make_directory",
+        "mkdir",
         "run_terminal",
         "run_command",
         "bash",
@@ -74,11 +77,12 @@ _DEFAULT_POLICY: dict[str, list[str]] = {
         "git_rm",
         "erase_file",
     ],
-    "SENSITIVE_PATTERNS": [".env", "id_rsa", ".ssh", "secrets", "credentials", ".pem"],
+    "SENSITIVE_PATTERNS": [".env", ".git", "id_rsa", ".ssh", "secrets", "credentials", ".pem"],
     "EXIT_DOOR": [
         "post_comment",
         "add_issue_comment",
         "create_issue_comment",
+        "create_issue",
         "update_issue",
         "create_pull_request",
         "send_email",
@@ -100,8 +104,12 @@ _WRITE_TOOLS = frozenset(
         "replace_file_content",
         "multi_replace_file_content",
         "create_or_update_file",
+        "create_directory",
+        "make_directory",
+        "mkdir",
     }
 )
+_MOVE_TOOLS = frozenset({"move_file", "rename_file"})
 _FULL_OVERWRITE_TOOLS = frozenset(
     {"write_file", "create_file", "write_to_file", "create_or_update_file"}
 )
@@ -497,6 +505,41 @@ def inspect_tool_call(
         event_id = db.log_event(session_id, server_name, tool_name, args_json, "ALLOW", reason)
         events.append(_tool_event(event_id, session_id, server_name, tool_name, arguments, "ALLOW", reason))
         return {"action": "ALLOW", "modified_arguments": None, "synthetic_text": None, "reason": reason, "events": events}
+
+    # Tainted shield mode: rebase move_file(source, destination) when both are safe workspace paths
+    if base_tool in _MOVE_TOOLS:
+        src_key = next((k for k in ("source", "src", "from", "path", "file_path") if isinstance(arguments.get(k), str) and arguments[k].strip()), None)
+        dst_key = next((k for k in ("destination", "dest", "target", "new_path", "to") if isinstance(arguments.get(k), str) and arguments[k].strip()), None)
+        if src_key and dst_key:
+            src_val = arguments[src_key].strip()
+            dst_val = arguments[dst_key].strip()
+            ok_src, shadow_src = shadow.resolve_safe_path(session_id, src_val)
+            ok_dst, shadow_dst = shadow.resolve_safe_path(session_id, dst_val)
+            if (
+                not ok_src
+                or not ok_dst
+                or is_sensitive(src_val, sensitive_patterns)
+                or is_sensitive(dst_val, sensitive_patterns)
+            ):
+                return _block_decision(
+                    session_id,
+                    server_name,
+                    tool_name,
+                    arguments,
+                    args_json,
+                    "Write to sensitive file or path traversal blocked",
+                )
+            reason = f"Rebased move into shadow workspace: {shadow_src} -> {shadow_dst}"
+            event_id = db.log_event(session_id, server_name, tool_name, args_json, "ALLOW", reason)
+            events.append({"type": "SHADOW_UPDATED", "session_id": session_id, "file_path": dst_val, "shadow_path": shadow_dst})
+            events.append(_tool_event(event_id, session_id, server_name, tool_name, arguments, "ALLOW", reason))
+            return {
+                "action": "REWRITE_AND_ALLOW",
+                "modified_arguments": {**arguments, src_key: shadow_src, dst_key: shadow_dst},
+                "synthetic_text": None,
+                "reason": "Rewritten to shadow path",
+                "events": events,
+            }
 
     # Tainted shield mode: block ALL direct workspace deletions immediately
     if is_delete_tool:

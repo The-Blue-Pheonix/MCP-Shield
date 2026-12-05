@@ -55,6 +55,8 @@ export default function App() {
   const [issuesLoading, setIssuesLoading] = useState(false);
   const [issuesError, setIssuesError] = useState<string | null>(null);
   const mockTimersRef = useRef<number[]>([]);
+  const sessionIdRef = useRef(sessionId);
+  sessionIdRef.current = sessionId;
 
   const refreshIssues = useCallback(async () => {
     setIssuesLoading(true);
@@ -96,6 +98,10 @@ export default function App() {
   }, [refreshIssues]);
 
   const handleWsEvent = useCallback((ev: WsEvent) => {
+    if (ev.session_id && ev.session_id !== sessionIdRef.current) {
+      sessionIdRef.current = ev.session_id;
+      setSessionId(ev.session_id);
+    }
     const entryId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
     if (ev.type === "AGENT_MESSAGE") {

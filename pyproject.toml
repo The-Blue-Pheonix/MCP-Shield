@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mcp-shield-proxy"
-version = "0.2.4"
+version = "0.2.5"
 description = "Runtime security gateway, shadow isolation, and honeytoken deception for the Model Context Protocol (MCP)."
 readme = "README.md"
 license = { file = "LICENSE" }

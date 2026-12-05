@@ -18,6 +18,22 @@ interface LiveFeedProps {
 
 type ActivityFilter = "all" | "held" | "allowed";
 
+const EXIT_DOOR_TOOLS = new Set([
+  "post_comment",
+  "add_issue_comment",
+  "create_issue_comment",
+  "create_issue",
+  "update_issue",
+  "create_pull_request",
+  "push_files",
+  "send_email",
+  "git_push",
+]);
+
+function baseToolName(toolName: string): string {
+  return toolName.split(/[.:/]/).pop() ?? toolName;
+}
+
 function formatTime(iso: string): string {
   try {
     return new Date(iso).toLocaleTimeString([], {
@@ -55,8 +71,14 @@ export function LiveFeed({
   const exitToolEv = events.find(
     (e) =>
       e.event.type === "TOOL_EVENT" &&
-      ["post_comment", "send_email", "git_push"].includes(e.event.data.tool_name)
+      EXIT_DOOR_TOOLS.has(baseToolName(e.event.data.tool_name))
   );
+  const exitLabel =
+    exitToolEv && exitToolEv.event.type === "TOOL_EVENT"
+      ? `${exitToolEv.event.data.server_name}.${exitToolEv.event.data.tool_name}`
+      : trapEv && trapEv.event.type === "TRAP_TRIGGERED"
+      ? trapEv.event.data.tool_name
+      : "github.post_comment";
 
   const step1Done = hasPrompt;
   const step2Tainted = Boolean(taintEv || driftEv);
@@ -201,16 +223,24 @@ export function LiveFeed({
             />
             <div className="text-[11px] text-[#8e8478]">4 · Send out</div>
             <div className="text-xs font-mono font-medium text-[#f3efe9] truncate">
-              github.post_comment
+              {exitLabel}
             </div>
             <div
               className={`flex items-center gap-1.5 text-[11px] ${
-                trapEv ? "text-rose-400" : "text-[#8e8478]"
+                trapEv || rugBlockedEv
+                  ? "text-rose-400"
+                  : exitToolEv
+                  ? "text-emerald-400"
+                  : "text-[#8e8478]"
               }`}
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  trapEv ? "bg-rose-400" : "bg-[#635a50]"
+                  trapEv || rugBlockedEv
+                    ? "bg-rose-400"
+                    : exitToolEv
+                    ? "bg-emerald-400"
+                    : "bg-[#635a50]"
                 }`}
               />
               {step4Status}

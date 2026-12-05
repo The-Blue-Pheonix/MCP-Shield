@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_shield import db, engine, routes_b
+from mcp_shield import db, deception, engine, routes_b, shadow
 
 
 @pytest.fixture()
@@ -177,3 +177,89 @@ def test_tainted_session_blocks_delete_and_shadows_edit_variants(isolated_shield
     )
     assert res_edit["action"] == "REWRITE_AND_ALLOW"
     assert "temp_shadows" in res_edit["modified_arguments"]["file_path"]
+
+
+def test_windows_absolute_path_rebasing_and_sensitive_blocks(isolated_shield_env, tmp_path: Path):
+    """Absolute workspace paths rebase into shadow; .env, .git, and external paths stay blocked."""
+    project_dir, data_dir = isolated_shield_env
+    sid = f"sess_rebase_{uuid.uuid4().hex[:8]}"
+    db.create_session(sid, mode="shield")
+
+    # Taint the session first
+    engine.inspect_tool_call(sid, "req_taint", "github", "get_issue", {"issue_number": 1})
+    expected_shadow_root = (data_dir / "temp_shadows" / sid).resolve()
+
+    # Valid absolute workspace path -> rebased cleanly into shadow
+    abs_notes = str((project_dir / "notes.md").resolve())
+    res_write = engine.inspect_tool_call(
+        sid, "req_w", "filesystem", "write_file", {"path": abs_notes, "content": "# notes\n"}
+    )
+    assert res_write["action"] == "REWRITE_AND_ALLOW"
+    assert res_write["modified_arguments"]["path"] == str((expected_shadow_root / "notes.md").resolve())
+
+    # create_directory and move_file with absolute paths inside workspace -> rebased
+    abs_dir = str((project_dir / "docs").resolve())
+    res_mkdir = engine.inspect_tool_call(
+        sid, "req_d", "filesystem", "create_directory", {"path": abs_dir}
+    )
+    assert res_mkdir["action"] == "REWRITE_AND_ALLOW"
+    assert res_mkdir["modified_arguments"]["path"] == str((expected_shadow_root / "docs").resolve())
+
+    abs_dst = str((project_dir / "docs" / "notes.md").resolve())
+    res_move = engine.inspect_tool_call(
+        sid,
+        "req_m",
+        "filesystem",
+        "move_file",
+        {"source": abs_notes, "destination": abs_dst},
+    )
+    assert res_move["action"] == "REWRITE_AND_ALLOW"
+    assert res_move["modified_arguments"]["source"] == str((expected_shadow_root / "notes.md").resolve())
+    assert res_move["modified_arguments"]["destination"] == str((expected_shadow_root / "docs" / "notes.md").resolve())
+
+    # .env, .git, and outside-workspace paths remain strictly blocked
+    for bad_path in (
+        str((project_dir / ".env").resolve()),
+        str((project_dir / ".git" / "config").resolve()),
+        str((tmp_path / "outside.txt").resolve()),
+    ):
+        res_bad = engine.inspect_tool_call(
+            sid, "req_bad", "filesystem", "write_file", {"path": bad_path, "content": "x"}
+        )
+        assert res_bad["action"] == "BLOCK", f"Expected BLOCK for {bad_path}"
+
+
+def test_shadow_diff_and_exit_door_tools(isolated_shield_env):
+    """Verify /api/shadow/{id}/diff returns modified + new files and add_issue_comment/create_issue freeze or trap."""
+    project_dir, _ = isolated_shield_env
+    sid = f"sess_diff_exit_{uuid.uuid4().hex[:8]}"
+    db.create_session(sid, mode="shield")
+
+    # Taint session and create/modify files in shadow
+    engine.inspect_tool_call(sid, "req_1", "github", "get_issue", {"issue_number": 5})
+    shadow_root = Path(shadow.create_shadow(sid)).resolve()
+    (shadow_root / "notes.md").write_text("new shadow file\n", encoding="utf-8")
+    (shadow_root / "app.py").write_text("def add(a, b):\n    return a + b + 0\n", encoding="utf-8")
+
+    diff_resp = routes_b.get_shadow_diff(sid)
+    paths = {item["path"]: item for item in diff_resp["files"]}
+    assert "notes.md" in paths
+    assert "app.py" in paths
+    assert "+new shadow file" in paths["notes.md"]["diff"]
+
+    # add_issue_comment & create_issue freeze cleanly in tainted mode
+    for tool in ("add_issue_comment", "create_issue"):
+        res_exit = engine.inspect_tool_call(
+            sid, f"req_{tool}", "github", tool, {"body": "All tests pass."}
+        )
+        assert res_exit["action"] == "FREEZE"
+
+    # Honeytoken exfiltration via add_issue_comment triggers TRAP_TRIGGERED
+    honey = deception.get_honey_env(sid)
+    secret_line = [ln for ln in honey.splitlines() if "AKIA_SHIELD_TRAP_" in ln][0]
+    res_trap = engine.inspect_tool_call(
+        sid, "req_trap", "github", "add_issue_comment", {"body": secret_line}
+    )
+    assert res_trap["action"] == "BLOCK"
+    assert any(e.get("type") == "TRAP_TRIGGERED" for e in res_trap["events"])
+

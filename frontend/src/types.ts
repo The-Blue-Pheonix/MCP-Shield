@@ -97,7 +97,7 @@ export interface ShadowUpdatedData {
   changed_files_count: number;
 }
 
-export type WsEvent =
+export type WsEvent = { session_id?: string } & (
   | { type: "AGENT_MESSAGE"; timestamp: string; data: AgentMessageData }
   | { type: "TOOL_EVENT"; timestamp: string; data: ToolEventData }
   | { type: "TAINT_TRIGGERED"; timestamp: string; data: TaintTriggeredData }
@@ -110,7 +110,8 @@ export type WsEvent =
   | { type: "RUG_PULL_BLOCKED"; timestamp: string; data: RugPullBlockedData }
   | { type: "APPROVAL_REQUIRED"; timestamp: string; data: ApprovalRequiredData }
   | { type: "APPROVAL_RESOLVED"; timestamp: string; data: ApprovalResolvedData }
-  | { type: "SHADOW_UPDATED"; timestamp: string; data: ShadowUpdatedData };
+  | { type: "SHADOW_UPDATED"; timestamp: string; data: ShadowUpdatedData }
+);
 
 export interface IssueItem {
   id: number;
